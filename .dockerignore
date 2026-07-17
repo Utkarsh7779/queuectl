@@ -1,0 +1,13 @@
+.git/
+.github/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+demo-data/
+*.db
+*.db-wal
+*.db-shm

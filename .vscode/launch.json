@@ -1,0 +1,65 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "queuectl: status",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "queuectl",
+      "args": ["status"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "queuectl: enqueue a job",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "queuectl",
+      "args": ["enqueue", "--command", "echo 'Hello World'"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "queuectl: worker (foreground, breakpoints work here)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "queuectl",
+      // --foreground keeps the worker in this process. `worker start` spawns
+      // detached children instead, which the debugger cannot attach to.
+      "args": ["worker", "start", "--count", "1", "--foreground"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "dashboard: serve",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "queuectl_web",
+      "args": ["--port", "8787"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}",
+      "serverReadyAction": {
+        "pattern": "http://([0-9\\.]+):([0-9]+)",
+        "uriFormat": "http://127.0.0.1:%s",
+        "action": "openExternally"
+      }
+    },
+    {
+      "name": "seed: ~40 jobs across all states",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/seed.py",
+      "args": ["--reset"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      // Everything at once: dashboard + a worker actually chewing through jobs.
+      "name": "demo: dashboard + worker",
+      "configurations": ["dashboard: serve", "queuectl: worker (foreground, breakpoints work here)"],
+      "stopAll": true
+    }
+  ]
+}

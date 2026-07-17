@@ -1,0 +1,49 @@
+# Runs a real multi-worker queue with persistent storage:
+#
+#   docker compose up -d --scale worker=3        # dashboard + 3 workers
+#   open http://127.0.0.1:8787                   # the dashboard
+#   docker compose run --rm cli enqueue --command "echo hello"
+#   docker compose run --rm cli status
+#   docker compose logs -f worker                # watch jobs execute
+#   docker compose down                          # workers stop gracefully (SIGTERM)
+#
+# Workers and the CLI are separate containers sharing one named volume. That is
+# safe here because a Docker volume is a real local filesystem on a single host,
+# so SQLite's POSIX locking works and the claim transaction still serialises
+# across containers. This does NOT extend across hosts -- see DESIGN.md.
+
+services:
+  # The dashboard. Shares queue-data with the workers -- it must, because the
+  # queue IS that SQLite file. A web/worker split across separate filesystems
+  # would leave them reading different queues.
+  web:
+    build: .
+    entrypoint: ["python", "-m", "queuectl_web"]
+    command: ["--host", "0.0.0.0", "--port", "8787"]
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - queue-data:/data
+    restart: unless-stopped
+
+  worker:
+    build: .
+    # --foreground keeps the worker in PID 1's foreground so the container
+    # stays alive and Docker can deliver SIGTERM for graceful shutdown.
+    # Concurrency comes from --scale, not --count.
+    command: ["worker", "start", "--count", "1", "--foreground"]
+    volumes:
+      - queue-data:/data
+    restart: unless-stopped
+    # Give in-flight jobs time to finish before Docker escalates to SIGKILL.
+    stop_grace_period: 60s
+
+  # One-shot CLI: `docker compose run --rm cli <any queuectl command>`
+  cli:
+    build: .
+    profiles: ["cli"]          # never started by `up`; only via `run`
+    volumes:
+      - queue-data:/data
+
+volumes:
+  queue-data:

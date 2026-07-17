@@ -1,0 +1,21 @@
+{
+  // Tests are plain unittest, but pytest runs them too and gives a nicer tree.
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["tests"],
+  "python.analysis.extraPaths": ["."],
+  "python.analysis.typeCheckingMode": "basic",
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.egg-info": true,
+    "**/.pytest_cache": true,
+    "**/.ruff_cache": true,
+    "demo-data": true
+  },
+  // The queue's own data dir; don't let the editor index a live SQLite file.
+  "files.watcherExclude": { "**/.queuectl/**": true, "**/demo-data/**": true },
+  "[python]": { "editor.rulers": [88], "editor.formatOnSave": false },
+  "[javascript]": { "editor.tabSize": 2 },
+  "[css]": { "editor.tabSize": 2 },
+  "[html]": { "editor.tabSize": 2 }
+}

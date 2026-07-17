@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "queuectl"
+version = "1.0.0"
+description = "A CLI background job queue with worker processes, exponential backoff retries and a dead letter queue."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []          # standard library only
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+queuectl = "queuectl.cli:main"
+
+[tool.setuptools.package-data]
+queuectl_web = ["static/*"]
+
+[tool.setuptools.packages.find]
+include = ["queuectl*", "queuectl_web*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,784 @@
+/* ============================================================================
+   queuectl dashboard
+
+   Source: air traffic control flight progress strips. One paper strip per
+   flight, annotated, moved through a rack as the flight progresses. That is a
+   job queue exactly -- so a job is a strip, the list is the rack, and state is
+   the strip's own paper tint rather than a badge bolted onto it.
+
+   Deliberately not the reflex: this is not #0A0A0A with an acid accent. Light
+   is the primary mode. Dark is the same instrument backlit -- neutrals built
+   from the ink's own blue hue, never pure grey.
+
+   Cascade order: tokens -> reset -> primitives -> layout -> components.
+   Every colour comes from a token. There are no hex values below :root.
+   ========================================================================= */
+
+:root {
+  /* --- palette (the named six) ---------------------------------------------
+     ink      #1A2130  structure, text, hairlines. Navy-black, never pure black.
+     paper    #F1F2F4  the strip. Cool, not cream.
+     rack     #E4E6EA  the ground the strips sit on.
+     signal   #B4670E  amber. Backoff, countdowns, the clock. The rack's colour.
+     alarm    #A32B18  dead. The only thing allowed to shout.
+     go       #2C6E4B  completed. Furniture, on purpose.
+     -------------------------------------------------------------------- */
+  --hue-ink: 258;
+
+  --ink:        oklch(0.24 0.028 var(--hue-ink));
+  --ink-2:      oklch(0.46 0.022 var(--hue-ink));
+  --ink-3:      oklch(0.60 0.018 var(--hue-ink));
+  --paper:      oklch(0.965 0.004 var(--hue-ink));
+  --paper-2:    oklch(0.985 0.003 var(--hue-ink));
+  --rack:       oklch(0.925 0.006 var(--hue-ink));
+  --rule:       oklch(0.86 0.008 var(--hue-ink));
+  --rule-soft:  oklch(0.91 0.006 var(--hue-ink));
+
+  /* --- the state family ---------------------------------------------------
+     One lightness, one chroma, five hues. Derived, so the five states read as
+     a family instead of five unrelated stickers. Pending and completed are
+     deliberately desaturated: waiting is not news and success is furniture. */
+  --state-l: 0.52;
+  --state-c: 0.14;
+
+  --h-pending:    262;
+  --h-processing: 232;
+  --h-completed:  152;
+  --h-failed:      72;
+  --h-dead:        28;
+
+  --c-pending:    oklch(var(--state-l) calc(var(--state-c) * 0.30) var(--h-pending));
+  --c-processing: oklch(var(--state-l) calc(var(--state-c) * 0.95) var(--h-processing));
+  --c-completed:  oklch(var(--state-l) calc(var(--state-c) * 0.45) var(--h-completed));
+  --c-failed:     oklch(var(--state-l) var(--state-c) var(--h-failed));
+  --c-dead:       oklch(var(--state-l) calc(var(--state-c) * 1.15) var(--h-dead));
+
+  --signal: var(--c-failed);
+  --alarm:  var(--c-dead);
+
+  /* Strip tints. color-mix keeps every wash on the same paper, so the rows
+     stay a set even though the hues differ. */
+  --tint-strength: 10%;
+  --tint-pending:    color-mix(in oklch, var(--c-pending)    calc(var(--tint-strength) * 0.5), var(--paper));
+  --tint-processing: color-mix(in oklch, var(--c-processing) var(--tint-strength), var(--paper));
+  --tint-completed:  color-mix(in oklch, var(--c-completed)  calc(var(--tint-strength) * 0.4), var(--paper));
+  --tint-failed:     color-mix(in oklch, var(--c-failed)     var(--tint-strength), var(--paper));
+  --tint-dead:       color-mix(in oklch, var(--c-dead)       calc(var(--tint-strength) * 1.4), var(--paper));
+
+  --focus: oklch(0.55 0.16 245);
+
+  /* --- type --------------------------------------------------------------
+     Mono carries the identity: ids, commands, exit codes and timestamps are
+     machine text and should look like it. Plex was drawn for exactly this
+     man/machine register, and the condensed cut reads like a dispatch board.
+     Fallbacks are real, so the container works offline. */
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-ui: "IBM Plex Sans Condensed", "Helvetica Neue", system-ui, sans-serif;
+
+  --step--1: 0.6875rem;
+  --step-0:  0.8125rem;
+  --step-1:  0.9375rem;
+  --step-2:  1.25rem;
+  --step-3:  1.75rem;
+
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+
+  --row-h: 34px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --fast: 140ms;
+  --slow: 200ms;
+  --radius: 2px;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+
+/* Dark: the same instrument, backlit. Ground is built from --hue-ink, so it
+   reads as deep slate rather than the default black-and-neon reflex. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink:       oklch(0.94 0.008 var(--hue-ink));
+  --ink-2:     oklch(0.72 0.014 var(--hue-ink));
+  --ink-3:     oklch(0.58 0.016 var(--hue-ink));
+  --paper:     oklch(0.245 0.018 var(--hue-ink));
+  --paper-2:   oklch(0.205 0.020 var(--hue-ink));
+  --rack:      oklch(0.185 0.020 var(--hue-ink));
+  --rule:      oklch(0.36 0.020 var(--hue-ink));
+  --rule-soft: oklch(0.31 0.018 var(--hue-ink));
+
+  /* Lift L and drop C: saturated hues on a dark ground bloom and lose contrast. */
+  --state-l: 0.74;
+  --state-c: 0.13;
+  --tint-strength: 16%;
+  --focus: oklch(0.72 0.14 245);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    color-scheme: dark;
+    --ink:       oklch(0.94 0.008 var(--hue-ink));
+    --ink-2:     oklch(0.72 0.014 var(--hue-ink));
+    --ink-3:     oklch(0.58 0.016 var(--hue-ink));
+    --paper:     oklch(0.245 0.018 var(--hue-ink));
+    --paper-2:   oklch(0.205 0.020 var(--hue-ink));
+    --rack:      oklch(0.185 0.020 var(--hue-ink));
+    --rule:      oklch(0.36 0.020 var(--hue-ink));
+    --rule-soft: oklch(0.31 0.018 var(--hue-ink));
+    --state-l: 0.74;
+    --state-c: 0.13;
+    --tint-strength: 16%;
+    --focus: oklch(0.72 0.14 245);
+  }
+}
+
+/* --- the countdown driver ------------------------------------------------
+   Registered so it can be animated. This is what makes the retry rack tick
+   without a JS animation loop. */
+@property --p {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: false;
+}
+
+/* ========================================================================== */
+/* reset                                                                      */
+/* ========================================================================== */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Any class that sets `display` outranks the UA's `[hidden] { display: none }`,
+   which silently turns a hidden full-screen overlay into an invisible click
+   trap. Found exactly that way. This is the one !important in the file and it
+   earns it: `hidden` must always win. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--rack);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Any number that can change gets tabular figures. A counter that reflows as
+   it ticks is a tell. */
+.num, .strip__meta, .strip__time, .kv__v, .count, td, input, kbd,
+.tp__n, .state__n, .ladder__n, .attempt__meta {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+h1, h2, h3, p, dl, dd, dt, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button, input, textarea { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+.vh {
+  position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+.skip {
+  position: absolute; left: -999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--paper); padding: var(--sp-2) var(--sp-3);
+}
+.skip:focus { left: 0; }
+
+/* ========================================================================== */
+/* primitives                                                                 */
+/* ========================================================================== */
+
+.eyebrow {
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.mono { font-family: var(--font-mono); }
+
+.btn {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--step-0);
+  letter-spacing: 0.02em;
+  background: var(--paper-2);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+.btn:hover { border-color: var(--ink-3); background: var(--paper); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn--go { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn--go:hover { background: var(--ink-2); border-color: var(--ink-2); }
+.btn--danger { color: var(--alarm); border-color: color-mix(in oklch, var(--alarm) 40%, var(--rule)); }
+
+.link-btn {
+  background: none; border: 0; cursor: pointer;
+  color: var(--ink-2); font-family: var(--font-mono); font-size: var(--step-0);
+  padding: var(--sp-1) var(--sp-2); border-radius: var(--radius);
+}
+.link-btn:hover { color: var(--ink); background: var(--rule-soft); }
+
+.input {
+  width: 100%;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3);
+  transition: border-color var(--fast) var(--ease);
+}
+.input:hover { border-color: var(--ink-3); }
+.input--mono { font-family: var(--font-mono); }
+.input--num { width: 5rem; }
+textarea.input { resize: vertical; line-height: 1.5; }
+
+/* :has() -- validity styling driven by the field's own state, no JS classes */
+.field:has(.input:required:invalid:not(:placeholder-shown)) .input { border-color: var(--alarm); }
+.field:has(.input:required:invalid:not(:placeholder-shown)) .field__hint { color: var(--alarm); }
+
+.panel {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.panel__head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--rule-soft);
+}
+.panel__sub { font-size: var(--step--1); color: var(--ink-3); }
+.panel__link { font-size: var(--step--1); color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--rule); }
+.panel__link:hover { color: var(--ink); }
+
+.rule-v { width: 1px; height: 1em; background: var(--rule); display: inline-block; }
+
+/* ========================================================================== */
+/* masthead                                                                   */
+/* ========================================================================== */
+
+.masthead {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--sp-5);
+  padding: var(--sp-3) var(--sp-5);
+  background: color-mix(in oklch, var(--paper) 92%, transparent);
+  border-bottom: 1px solid var(--rule);
+  backdrop-filter: blur(6px);
+}
+
+/* Scroll-driven: the masthead condenses as you go. Progressive enhancement --
+   no JS scroll listener, and browsers without support just get a static bar. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .masthead {
+      animation: condense linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 120px;
+    }
+    @keyframes condense {
+      to { padding-block: var(--sp-2); border-bottom-color: var(--ink-3); }
+    }
+  }
+}
+
+.masthead__id { display: flex; align-items: center; gap: var(--sp-3); }
+.wordmark {
+  font-family: var(--font-mono); font-weight: 600; font-size: var(--step-1);
+  letter-spacing: -0.02em;
+}
+.masthead__right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+
+.nav { display: flex; gap: var(--sp-1); }
+.nav a {
+  font-family: var(--font-ui); font-weight: 600; font-size: var(--step-0);
+  letter-spacing: 0.03em;
+  color: var(--ink-3); text-decoration: none;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  display: flex; align-items: center; gap: var(--sp-2);
+}
+.nav a:hover { color: var(--ink); background: var(--rule-soft); }
+.nav a[aria-current="page"] {
+  color: var(--ink);
+  border-color: var(--rule);
+  background: var(--paper-2);
+}
+.nav__count {
+  font-family: var(--font-mono); font-size: var(--step--1);
+  background: var(--alarm); color: var(--paper);
+  border-radius: 999px; padding: 0 0.4em; min-width: 1.4em; text-align: center;
+}
+
+.conn { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--step--1); color: var(--ink-3); }
+.conn__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.conn[data-conn="live"] .conn__dot { background: var(--c-completed); }
+.conn[data-conn="connecting"] .conn__dot { background: var(--signal); }
+.conn[data-conn="down"] .conn__dot { background: var(--alarm); }
+.conn[data-conn="down"] { color: var(--alarm); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .conn[data-conn="live"] .conn__dot { animation: pulse 2.4s var(--ease) infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+}
+
+/* ========================================================================== */
+/* layout                                                                     */
+/* ========================================================================== */
+
+main { padding: var(--sp-5); max-width: 1800px; margin: 0 auto; }
+.screen[hidden] { display: none; }
+
+/* Asymmetric on purpose: the rack is the question you came to ask, the
+   counters are reference. Not four equal tiles. */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 0.85fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+.overview__side { display: grid; gap: var(--sp-4); }
+
+@media (max-width: 1100px) {
+  .overview { grid-template-columns: 1fr; }
+}
+
+/* ========================================================================== */
+/* SIGNATURE: the retry rack                                                  */
+/* ========================================================================== */
+
+.rack__body { padding: var(--sp-2); display: grid; gap: 2px; min-height: 120px; }
+
+.retry {
+  --p: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: 10ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--tint-failed);
+  border: 1px solid color-mix(in oklch, var(--c-failed) 22%, var(--rule));
+  border-left: 3px solid var(--c-failed);
+  border-radius: var(--radius);
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  width: 100%;
+  font: inherit;
+}
+.retry:hover { border-color: var(--c-failed); }
+
+/* The depleting fill. scaleX is composited, so this animates on the GPU and
+   cannot shift layout. Duration is the real seconds remaining, handed over
+   from the server's run_at -- the browser never computes the backoff. */
+.retry__fill {
+  position: absolute; inset: 0; transform-origin: left center;
+  transform: scaleX(var(--p));
+  background: color-mix(in oklch, var(--c-failed) 22%, transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .retry__fill {
+    animation: deplete linear forwards;
+    animation-duration: var(--dur, 0s);
+  }
+  @keyframes deplete { from { --p: var(--p0, 0); } to { --p: 1; } }
+}
+/* Reduced motion: the bar stops moving but still tells the truth -- it holds
+   the current position, and the number beside it keeps ticking. */
+@media (prefers-reduced-motion: reduce) {
+  .retry__fill { transform: scaleX(var(--p0, 0)); }
+}
+
+.retry__id { position: relative; font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-2); }
+.retry__cmd {
+  position: relative; font-family: var(--font-mono); font-size: var(--step-0);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.retry__t {
+  position: relative; font-family: var(--font-mono); font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklch, var(--c-failed) 80%, var(--ink));
+  min-width: 6ch; text-align: right;
+}
+.retry__att { position: relative; font-size: var(--step--1); color: var(--ink-3); min-width: 4ch; text-align: right; }
+
+/* The one thing allowed to overshoot: a strip firing is the rack's whole
+   point, so it gets the only bounce in the app. */
+@media (prefers-reduced-motion: no-preference) {
+  .retry.is-firing { animation: fire 320ms cubic-bezier(.34, 1.56, .64, 1); }
+  @keyframes fire {
+    50% { transform: translateX(6px) scaleY(1.06); border-left-color: var(--c-processing); }
+  }
+}
+
+/* ========================================================================== */
+/* state counters                                                             */
+/* ========================================================================== */
+
+.states__list { padding: var(--sp-2); display: grid; gap: 1px; }
+.state {
+  display: grid; grid-template-columns: 3px 1fr auto; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--paper-2);
+  text-decoration: none; color: inherit;
+  border-radius: var(--radius);
+}
+.state:hover { background: var(--rack); }
+.state__bar { height: 1.2em; background: var(--c); border-radius: 1px; }
+.state__k { font-size: var(--step-0); color: var(--ink-2); }
+.state__n { font-family: var(--font-mono); font-size: var(--step-1); font-weight: 600; }
+
+/* dead is an emergency; completed is furniture. The layout already knows. */
+.state[data-state="dead"] { background: var(--tint-dead); }
+.state[data-state="dead"] .state__n { color: var(--alarm); font-size: var(--step-2); }
+.state[data-state="dead"] .state__k { color: var(--ink); font-weight: 600; }
+.state[data-state="completed"] .state__n,
+.state[data-state="completed"] .state__k { color: var(--ink-3); }
+.state[data-state="failed"] { background: var(--tint-failed); }
+
+.tp { padding: var(--sp-3) var(--sp-4); display: grid; gap: var(--sp-3); }
+.tp__row { display: grid; grid-template-columns: 4ch 1fr auto; gap: var(--sp-3); align-items: baseline; }
+.tp__k { font-size: var(--step--1); color: var(--ink-3); }
+.tp__n { font-family: var(--font-mono); font-weight: 600; }
+.tp__u { font-size: var(--step--1); color: var(--ink-3); }
+.tp__meter { height: 3px; background: var(--rule-soft); position: relative; align-self: center; }
+.tp__meter::after {
+  content: ""; position: absolute; inset: 0 auto 0 0;
+  width: calc(var(--v, 0) * 100%); background: var(--c-processing);
+}
+
+/* ========================================================================== */
+/* strips (jobs + dlq)                                                        */
+/* ========================================================================== */
+
+.toolbar {
+  display: flex; align-items: center; gap: var(--sp-4);
+  margin-bottom: var(--sp-3); flex-wrap: wrap;
+}
+.toolbar__sub { font-size: var(--step--1); color: var(--ink-3); }
+.toolbar__count { margin-left: auto; font-size: var(--step--1); color: var(--ink-3); }
+.toolbar__actions { margin-left: auto; display: flex; gap: var(--sp-2); align-items: center; }
+.search { flex: 0 1 320px; }
+
+.filters { display: flex; gap: 1px; }
+.filters button {
+  background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--sp-1) var(--sp-3); cursor: pointer;
+  font-family: var(--font-ui); font-size: var(--step--1); font-weight: 600;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3);
+}
+.filters button:hover { color: var(--ink); }
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+.table-host { container-type: inline-size; container-name: rack; }
+
+.strips {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  position: relative;
+  overflow: hidden;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: 3px 11ch minmax(0, 1fr) 7ch 9ch 8ch;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3) 0 0;
+  height: var(--row-h);
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--tint, var(--paper));
+  cursor: pointer;
+  text-align: left; width: 100%; font: inherit;
+  /* The row never moves when its state changes: only the tint and the edge do. */
+  transition: background var(--slow) var(--ease);
+}
+.strip:last-child { border-bottom: 0; }
+.strip:hover { background: color-mix(in oklch, var(--tint, var(--paper)) 88%, var(--ink)); }
+
+/* :has() -- the selected row styles itself from its own state */
+.strips:has(.strip[aria-selected="true"]) .strip[aria-selected="true"] {
+  background: color-mix(in oklch, var(--tint, var(--paper)) 84%, var(--ink));
+  outline: 1px solid var(--focus); outline-offset: -1px;
+}
+
+.strip__edge { height: 100%; background: var(--c); }
+.strip__id { font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+.strip__cmd { font-family: var(--font-mono); font-size: var(--step-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip__meta { font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-3); text-align: right; }
+.strip__state { font-size: var(--step--1); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--c); }
+.strip__time { font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-2); text-align: right; }
+
+/* A running strip looks alive: a hairline crawling along its edge. */
+@media (prefers-reduced-motion: no-preference) {
+  .strip[data-state="processing"] .strip__edge {
+    background: linear-gradient(var(--c) 50%, transparent 0) 0 0 / 100% 8px repeat-y;
+    animation: crawl 900ms linear infinite;
+  }
+  @keyframes crawl { to { background-position: 0 8px; } }
+}
+
+.strip--dlq { grid-template-columns: 3px 11ch minmax(0, 1.1fr) minmax(0, 1.4fr) auto; height: auto; padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; }
+.strip__err {
+  font-family: var(--font-mono); font-size: var(--step--1);
+  color: color-mix(in oklch, var(--alarm) 85%, var(--ink));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Container query: the rack folds to cards by its own width, not the
+   viewport's -- so it survives being put in a narrow column later. */
+@container rack (max-width: 720px) {
+  .strip, .strip--dlq {
+    grid-template-columns: 3px 1fr auto;
+    grid-template-areas: "edge id state" "edge cmd meta" "edge err err";
+    height: auto; padding: var(--sp-2) var(--sp-3) var(--sp-2) 0; row-gap: var(--sp-1);
+  }
+  .strip__edge { grid-area: edge; }
+  .strip__id { grid-area: id; }
+  .strip__cmd { grid-area: cmd; white-space: normal; word-break: break-all; }
+  .strip__state { grid-area: state; text-align: right; }
+  .strip__meta { grid-area: meta; text-align: right; }
+  .strip__err { grid-area: err; white-space: normal; }
+  .strip__time { display: none; }
+}
+
+/* Staggered entry, cheap and short. */
+@media (prefers-reduced-motion: no-preference) {
+  .strip, .retry {
+    animation: rise var(--fast) var(--ease) backwards;
+    animation-delay: calc(var(--i, 0) * 12ms);
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(-2px); } }
+}
+
+.more { display: flex; justify-content: center; padding: var(--sp-4); }
+
+/* ========================================================================== */
+/* workers                                                                    */
+/* ========================================================================== */
+
+.workers { display: grid; gap: var(--sp-2); }
+.worker {
+  display: grid; grid-template-columns: 12ch 8ch minmax(0, 1fr) 10ch 8ch;
+  gap: var(--sp-3); align-items: center;
+  padding: var(--sp-3);
+  background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--step-0);
+}
+.worker[data-status="stopping"] { border-color: var(--signal); background: var(--tint-failed); }
+.worker__k { font-size: var(--step--1); color: var(--ink-3); font-family: var(--font-ui); }
+.worker__job { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worker__status { font-family: var(--font-ui); font-size: var(--step--1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.worker[data-status="running"] .worker__status { color: var(--c-completed); }
+.worker[data-status="stopping"] .worker__status { color: var(--signal); }
+
+.ov-worker { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); font-family: var(--font-mono); font-size: var(--step--1); border-bottom: 1px solid var(--rule-soft); }
+.ov-worker:last-child { border-bottom: 0; }
+.ov-worker__dot { width: 5px; height: 5px; border-radius: 50%; background: var(--c-completed); flex: none; }
+.ov-worker__job { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ========================================================================== */
+/* config                                                                     */
+/* ========================================================================== */
+
+.config, .enqueue { display: grid; gap: var(--sp-4); max-width: 820px; }
+.config__fields, .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); padding: var(--sp-4); }
+.grid-2 { padding: 0; }
+.config__rest { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.config__actions { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); }
+.enqueue .field { padding: var(--sp-4) var(--sp-4) 0; }
+.enqueue .grid-2 { padding: 0 var(--sp-4); }
+
+.field label { display: block; font-size: var(--step--1); font-weight: 600; color: var(--ink-2); margin-bottom: var(--sp-2); letter-spacing: 0.03em; }
+.field__hint { font-size: var(--step--1); color: var(--ink-3); margin-top: var(--sp-1); }
+.opt { color: var(--ink-3); font-weight: 400; }
+
+/* The retry ladder: the consequence of the two numbers above it, drawn as the
+   escalating intervals they actually produce. */
+.ladder { padding: var(--sp-4); border-top: 1px solid var(--rule-soft); background: var(--paper-2); }
+.ladder__rungs { display: grid; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.ladder__rung { display: grid; grid-template-columns: 8ch minmax(0, 1fr) 7ch; gap: var(--sp-3); align-items: center; }
+.ladder__k { font-size: var(--step--1); color: var(--ink-3); }
+.ladder__bar { height: 10px; background: color-mix(in oklch, var(--c-failed) 45%, transparent); border-left: 2px solid var(--c-failed); width: calc(var(--w) * 100%); min-width: 3px; }
+.ladder__n { font-family: var(--font-mono); font-size: var(--step-0); text-align: right; }
+.ladder__end { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--step-0); padding-top: var(--sp-2); border-top: 1px dashed var(--rule); }
+.ladder__end strong { color: var(--alarm); font-family: var(--font-mono); }
+.ladder__note { font-size: var(--step--1); color: var(--ink-3); }
+
+.saved { font-size: var(--step--1); color: var(--c-completed); font-weight: 600; }
+
+.seg { display: flex; gap: 1px; }
+.seg__btn {
+  background: var(--paper-2); border: 1px solid var(--rule); cursor: pointer;
+  padding: var(--sp-1) var(--sp-3); font-size: var(--step--1); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3);
+  border-radius: var(--radius);
+}
+.seg__btn.is-on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+.enq-result { font-size: var(--step--1); font-family: var(--font-mono); }
+.enq-result[data-ok] { color: var(--c-completed); }
+.enq-result[data-err] { color: var(--alarm); }
+
+/* ========================================================================== */
+/* drawer                                                                     */
+/* ========================================================================== */
+
+.drawer-scrim {
+  position: fixed; inset: 0; z-index: 30;
+  background: color-mix(in oklch, var(--ink) 40%, transparent);
+}
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 31;
+  width: min(680px, 100vw);
+  background: var(--paper);
+  border-left: 1px solid var(--rule);
+  overflow-y: auto;
+  view-transition-name: drawer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer { animation: slide var(--slow) var(--ease); }
+  @keyframes slide { from { transform: translateX(12px); opacity: 0; } }
+}
+
+.dtl { padding: var(--sp-5); display: grid; gap: var(--sp-5); }
+.dtl__top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+.dtl__id { font-family: var(--font-mono); font-size: var(--step-2); font-weight: 600; }
+.dtl__cmd {
+  font-family: var(--font-mono); font-size: var(--step-0);
+  background: var(--rack); border: 1px solid var(--rule-soft); border-left: 3px solid var(--c);
+  padding: var(--sp-3); border-radius: var(--radius);
+  word-break: break-all; white-space: pre-wrap;
+}
+.dtl__actions { display: flex; gap: var(--sp-2); }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2) var(--sp-4); }
+.kv__k { font-size: var(--step--1); color: var(--ink-3); }
+.kv__v { font-family: var(--font-mono); font-size: var(--step-0); }
+
+/* The countdown ring: the rack's signature, restated big. @property lets the
+   conic gradient animate; the angle is driven by the server's run_at. */
+.ring {
+  --p: 0;
+  width: 132px; height: 132px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; position: relative;
+  background: conic-gradient(var(--c-failed) calc(var(--p) * 360deg), var(--rule-soft) 0);
+  mask: radial-gradient(circle, transparent 56%, black 57%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring { animation: deplete linear forwards; animation-duration: var(--dur, 0s); }
+}
+@media (prefers-reduced-motion: reduce) { .ring { --p: var(--p0, 0); } }
+
+.ring-wrap { display: flex; align-items: center; gap: var(--sp-5); }
+.ring-wrap__t { font-family: var(--font-mono); font-size: var(--step-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ring-wrap__k { font-size: var(--step--1); color: var(--ink-3); }
+
+/* Attempts are ordinal -- the numbering is real information, so it's shown. */
+.attempts { display: grid; gap: var(--sp-2); }
+.attempt {
+  display: grid; grid-template-columns: 3ch 1fr auto; gap: var(--sp-3); align-items: baseline;
+  padding: var(--sp-3);
+  border: 1px solid var(--rule-soft); border-left: 3px solid var(--c);
+  border-radius: var(--radius);
+  background: var(--tint, var(--paper-2));
+}
+.attempt__n { font-family: var(--font-mono); font-weight: 600; color: var(--ink-3); }
+.attempt__err { font-family: var(--font-mono); font-size: var(--step--1); word-break: break-word; }
+.attempt__meta { font-family: var(--font-mono); font-size: var(--step--1); color: var(--ink-3); white-space: nowrap; }
+
+.log {
+  font-family: var(--font-mono); font-size: var(--step--1);
+  background: var(--rack); border: 1px solid var(--rule-soft);
+  padding: var(--sp-3); border-radius: var(--radius);
+  white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto;
+  color: var(--ink-2);
+}
+.log:empty::after { content: "(empty)"; color: var(--ink-3); }
+
+/* ========================================================================== */
+/* states: skeleton / empty / error                                           */
+/* ========================================================================== */
+
+.skel { display: grid; gap: 2px; padding: var(--sp-2); }
+.skel__row { height: var(--row-h); background: var(--rule-soft); border-radius: var(--radius); }
+@media (prefers-reduced-motion: no-preference) {
+  .skel__row { animation: breathe 1.4s var(--ease) infinite; animation-delay: calc(var(--i, 0) * 70ms); }
+  @keyframes breathe { 50% { opacity: 0.45; } }
+}
+
+.empty { padding: var(--sp-6) var(--sp-4); text-align: center; display: grid; gap: var(--sp-3); justify-items: center; }
+.empty__t { font-size: var(--step-1); font-weight: 600; }
+.empty__d { font-size: var(--step-0); color: var(--ink-3); max-width: 42ch; }
+
+.err-state { padding: var(--sp-5); display: grid; gap: var(--sp-3); justify-items: start; border-left: 3px solid var(--alarm); background: var(--tint-dead); }
+.err-state__t { font-weight: 600; color: var(--alarm); }
+
+.sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in oklch, var(--ink) 45%, transparent); }
+.sheet__card { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); width: min(460px, 92vw); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-3) var(--sp-4); padding: var(--sp-4); align-items: baseline; }
+.keys dt { display: flex; gap: var(--sp-1); }
+.keys dd { font-size: var(--step-0); color: var(--ink-2); }
+kbd {
+  font-family: var(--font-mono); font-size: var(--step--1);
+  background: var(--rack); border: 1px solid var(--rule); border-bottom-width: 2px;
+  border-radius: var(--radius); padding: 1px var(--sp-2);
+}
+
+.toasts { position: fixed; right: var(--sp-5); bottom: var(--sp-5); z-index: 50; display: grid; gap: var(--sp-2); justify-items: end; }
+.toast {
+  background: var(--ink); color: var(--paper);
+  padding: var(--sp-3) var(--sp-4); border-radius: var(--radius);
+  font-size: var(--step-0); max-width: 46ch;
+  border-left: 3px solid var(--c-completed);
+}
+.toast[data-kind="error"] { border-left-color: var(--alarm); }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: rise var(--slow) var(--ease); }
+}
+
+/* ========================================================================== */
+/* responsive                                                                 */
+/* ========================================================================== */
+
+@media (max-width: 860px) {
+  .masthead { flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-3); }
+  .nav { order: 3; width: 100%; overflow-x: auto; }
+  main { padding: var(--sp-3); }
+  .config__fields, .grid-2 { grid-template-columns: 1fr; }
+  .toolbar { gap: var(--sp-2); }
+  .search { flex: 1 1 100%; }
+  .toolbar__count { margin-left: 0; }
+  .ring-wrap { flex-direction: column; align-items: flex-start; }
+}
+
+@media (max-width: 420px) {
+  .retry { grid-template-columns: 1fr auto; row-gap: var(--sp-1); }
+  .retry__id { grid-column: 1 / -1; }
+  .filters { flex-wrap: wrap; }
+  .dtl { padding: var(--sp-4); }
+}
+
+/* View transitions: a row moving between filtered views, and the drawer. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(drawer) { animation: none; opacity: 0; }
+}

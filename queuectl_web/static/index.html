@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>queuectl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead" id="masthead">
+  <div class="masthead__id">
+    <span class="wordmark">queuectl</span>
+    <span class="rule-v" aria-hidden="true"></span>
+    <span class="eyebrow">dispatch</span>
+  </div>
+
+  <nav class="nav" aria-label="Screens">
+    <a href="#/overview" data-nav="overview">Overview</a>
+    <a href="#/jobs" data-nav="jobs">Jobs</a>
+    <a href="#/dlq" data-nav="dlq">DLQ<span class="nav__count" data-dlq-count hidden></span></a>
+    <a href="#/workers" data-nav="workers">Workers</a>
+    <a href="#/config" data-nav="config">Config</a>
+    <a href="#/enqueue" data-nav="enqueue">Enqueue</a>
+  </nav>
+
+  <div class="masthead__right">
+    <button class="link-btn" data-shortcuts aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+    <button class="link-btn" data-theme-toggle aria-label="Switch theme" title="Switch theme"><span data-theme-label>auto</span></button>
+    <span class="conn" data-conn="connecting" role="status" aria-live="polite">
+      <span class="conn__dot" aria-hidden="true"></span><span class="conn__text">connecting</span>
+    </span>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ─────────────────────────────── OVERVIEW ─────────────────────────────── -->
+<section class="screen" data-screen="overview" hidden>
+  <div class="overview">
+
+    <!-- SIGNATURE: the retry rack -->
+    <section class="rack panel" aria-labelledby="rack-h">
+      <div class="panel__head">
+        <h2 class="eyebrow" id="rack-h">Retry rack</h2>
+        <p class="panel__sub">Jobs in backoff, soonest first. <span data-rack-total class="num">0</span> waiting on the clock.</p>
+      </div>
+      <div class="rack__body" data-rack role="list" aria-live="polite" aria-relevant="additions removals"></div>
+    </section>
+
+    <div class="overview__side">
+      <section class="panel states" aria-labelledby="states-h">
+        <div class="panel__head"><h2 class="eyebrow" id="states-h">State</h2></div>
+        <ul class="states__list" data-states aria-live="polite"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="tp-h">
+        <div class="panel__head"><h2 class="eyebrow" id="tp-h">Throughput</h2></div>
+        <div class="tp" data-throughput></div>
+      </section>
+
+      <section class="panel" aria-labelledby="ov-workers-h">
+        <div class="panel__head">
+          <h2 class="eyebrow" id="ov-workers-h">Workers</h2>
+          <a class="panel__link" href="#/workers">Manage</a>
+        </div>
+        <div data-overview-workers></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────────── JOBS ───────────────────────────────── -->
+<section class="screen" data-screen="jobs" hidden>
+  <div class="toolbar">
+    <div class="search">
+      <label class="vh" for="job-search">Search jobs</label>
+      <input id="job-search" type="search" data-search placeholder="Search id or command  ( / )" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="filters" role="group" aria-label="Filter by state" data-filters></div>
+    <p class="toolbar__count"><span data-jobs-count class="num">0</span> jobs</p>
+  </div>
+  <div class="table-host" data-table-host>
+    <div class="strips" data-jobs role="table" aria-label="Jobs"></div>
+  </div>
+  <div class="more"><button class="btn" data-load-more hidden>Load more</button></div>
+</section>
+
+<!-- ────────────────────────────────── DLQ ───────────────────────────────── -->
+<section class="screen" data-screen="dlq" hidden>
+  <div class="toolbar">
+    <div>
+      <h2 class="eyebrow">Dead letter queue</h2>
+      <p class="toolbar__sub">Jobs that exhausted every retry. The failure is the headline.</p>
+    </div>
+    <div class="toolbar__actions">
+      <button class="btn" data-dlq-retry-all>Retry all</button>
+    </div>
+  </div>
+  <div class="table-host">
+    <div class="strips strips--dlq" data-dlq role="table" aria-label="Dead jobs"></div>
+  </div>
+</section>
+
+<!-- ──────────────────────────────── WORKERS ─────────────────────────────── -->
+<section class="screen" data-screen="workers" hidden>
+  <div class="toolbar">
+    <div>
+      <h2 class="eyebrow">Workers</h2>
+      <p class="toolbar__sub">Each worker runs one job at a time. Concurrency is worker count.</p>
+    </div>
+    <div class="toolbar__actions">
+      <label class="vh" for="worker-count">Workers to start</label>
+      <input id="worker-count" class="input input--num" type="number" min="1" max="32" value="3" data-worker-count>
+      <button class="btn btn--go" data-start-workers>Start <span data-start-count>3</span> workers</button>
+      <button class="btn" data-stop-workers>Stop all</button>
+    </div>
+  </div>
+  <div data-workers></div>
+</section>
+
+<!-- ──────────────────────────────── CONFIG ──────────────────────────────── -->
+<section class="screen" data-screen="config" hidden>
+  <div class="config">
+    <section class="panel">
+      <div class="panel__head">
+        <h2 class="eyebrow">Retry policy</h2>
+        <p class="panel__sub">Applies to jobs enqueued from now on. Jobs already in the queue keep the retry budget they were created with.</p>
+      </div>
+      <div class="config__fields">
+        <div class="field">
+          <label for="cfg-retries">Max retries</label>
+          <input id="cfg-retries" class="input" type="number" min="0" max="20" data-cfg="max-retries">
+          <p class="field__hint">Retries <em>after</em> the first attempt.</p>
+        </div>
+        <div class="field">
+          <label for="cfg-base">Backoff base</label>
+          <input id="cfg-base" class="input" type="number" min="0.1" step="0.1" data-cfg="backoff-base">
+          <p class="field__hint">delay = base <sup>attempts</sup> seconds. Applies live, to jobs already retrying.</p>
+        </div>
+      </div>
+      <div class="ladder" data-ladder aria-live="polite"></div>
+      <div class="config__actions">
+        <button class="btn btn--go" data-save-config>Save policy</button>
+        <span class="saved" data-config-saved hidden>Saved</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2 class="eyebrow">Everything else</h2>
+        <p class="panel__sub">Validated by the core. Bad values are refused, not clamped.</p>
+      </div>
+      <div class="config__rest" data-config-rest></div>
+    </section>
+  </div>
+</section>
+
+<!-- ─────────────────────────────── ENQUEUE ──────────────────────────────── -->
+<section class="screen" data-screen="enqueue" hidden>
+  <div class="enqueue">
+    <section class="panel">
+      <div class="panel__head">
+        <h2 class="eyebrow">Enqueue a job</h2>
+        <div class="seg" role="group" aria-label="Input mode">
+          <button class="seg__btn is-on" data-mode="form" aria-pressed="true">Form</button>
+          <button class="seg__btn" data-mode="json" aria-pressed="false">JSON</button>
+        </div>
+      </div>
+
+      <div data-enqueue-form>
+        <div class="field">
+          <label for="eq-command">Command</label>
+          <input id="eq-command" class="input input--mono" data-eq="command" placeholder="echo 'Hello World'" spellcheck="false" required>
+          <p class="field__hint">Runs through the shell, as the worker's user.</p>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="eq-id">Job id <span class="opt">optional</span></label>
+            <input id="eq-id" class="input input--mono" data-eq="id" placeholder="generated" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="eq-retries">Max retries <span class="opt">optional</span></label>
+            <input id="eq-retries" class="input" type="number" min="0" data-eq="max_retries" placeholder="from config">
+          </div>
+          <div class="field">
+            <label for="eq-priority">Priority <span class="opt">optional</span></label>
+            <input id="eq-priority" class="input" type="number" data-eq="priority" placeholder="0">
+            <p class="field__hint">Higher runs first.</p>
+          </div>
+          <div class="field">
+            <label for="eq-timeout">Timeout <span class="opt">optional</span></label>
+            <input id="eq-timeout" class="input" type="number" min="0" data-eq="timeout" placeholder="0 — no limit">
+            <p class="field__hint">Seconds before the command is killed.</p>
+          </div>
+          <div class="field">
+            <label for="eq-delay">Delay <span class="opt">optional</span></label>
+            <input id="eq-delay" class="input" type="number" min="0" data-eq="delay" placeholder="0">
+            <p class="field__hint">Seconds to wait before it may run.</p>
+          </div>
+          <div class="field">
+            <label for="eq-runat">Run at <span class="opt">optional</span></label>
+            <input id="eq-runat" class="input input--mono" data-eq="run_at" placeholder="2026-08-01T09:00:00Z" spellcheck="false">
+          </div>
+        </div>
+      </div>
+
+      <div data-enqueue-json hidden>
+        <div class="field">
+          <label for="eq-json">Job JSON</label>
+          <textarea id="eq-json" class="input input--mono" rows="8" data-eq-json spellcheck="false">{
+  "command": "echo 'Hello World'",
+  "max_retries": 3
+}</textarea>
+          <p class="field__hint">Same payload the CLI takes. Hits the same endpoint as the form.</p>
+        </div>
+      </div>
+
+      <div class="config__actions">
+        <button class="btn btn--go" data-enqueue>Enqueue job</button>
+        <span data-enqueue-result class="enq-result" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+  </div>
+</section>
+
+</main>
+
+<!-- ──────────────────────────── JOB DETAIL DRAWER ───────────────────────── -->
+<div class="drawer-scrim" data-scrim hidden></div>
+<aside class="drawer" data-drawer hidden aria-label="Job detail" role="dialog" aria-modal="true" tabindex="-1">
+  <div data-drawer-body></div>
+</aside>
+
+<!-- ──────────────────────────── SHORTCUT SHEET ──────────────────────────── -->
+<div class="sheet" data-sheet hidden role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="sheet__card">
+    <div class="panel__head"><h2 class="eyebrow">Keyboard</h2><button class="link-btn" data-sheet-close aria-label="Close">esc</button></div>
+    <dl class="keys">
+      <dt><kbd>/</kbd></dt><dd>Search jobs</dd>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Move down / up the list</dd>
+      <dt><kbd>enter</kbd></dt><dd>Open the selected job</dd>
+      <dt><kbd>r</kbd></dt><dd>Retry the selected dead job</dd>
+      <dt><kbd>g</kbd> then <kbd>o j d w c e</kbd></dt><dd>Go to a screen</dd>
+      <dt><kbd>esc</kbd></dt><dd>Close</dd>
+      <dt><kbd>?</kbd></dt><dd>This sheet</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="toasts" data-toasts aria-live="assertive"></div>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>
